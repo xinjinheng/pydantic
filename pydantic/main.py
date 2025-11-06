@@ -53,6 +53,7 @@ from .config import ConfigDict, ExtraValues
 from .errors import PydanticUndefinedAnnotation, PydanticUserError
 from .json_schema import DEFAULT_REF_TEMPLATE, GenerateJsonSchema, JsonSchemaMode, JsonSchemaValue, model_json_schema
 from .plugin._schema_validator import PluggableSchemaValidator
+from .rules import RuleSet
 
 if TYPE_CHECKING:
     from inspect import Signature
@@ -146,11 +147,15 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
             is set to `'allow'`.
         __pydantic_fields_set__: The names of fields explicitly set during instantiation.
         __pydantic_private__: Values of private attributes set on the model instance.
+        __pydantic_ruleset__: A RuleSet containing dynamic validation rules for the model.
+        __pydantic_rules_execution_order__: The order in which static and dynamic validation should be executed.
     """
 
     # Note: Many of the below class vars are defined in the metaclass, but we define them here for type checking purposes.
 
     model_config: ClassVar[ConfigDict] = ConfigDict()
+    __pydantic_ruleset__: ClassVar[RuleSet | None] = None
+    __pydantic_rules_execution_order__: ClassVar[Literal['static_first', 'dynamic_first']] = 'static_first'
     """
     Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
     """
@@ -262,13 +267,32 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
     @_utils.deprecated_instance_property
     @classmethod
     def model_fields(cls) -> dict[str, FieldInfo]:
-        """A mapping of field names to their respective [`FieldInfo`][pydantic.fields.FieldInfo] instances.
+        """
+        A mapping of field names to their respective [`FieldInfo`][pydantic.fields.FieldInfo] instances.
 
         !!! warning
             Accessing this attribute from a model instance is deprecated, and will not work in Pydantic V3.
             Instead, you should access this attribute from the model class.
         """
         return getattr(cls, '__pydantic_fields__', {})
+    
+    def _validate_rules(self) -> None:
+        """
+        Validate the model instance against the defined ruleset.
+        """
+        if self.__class__.__pydantic_ruleset__ is None:
+            return
+        
+        # Convert model instance to dict
+        model_dict = self.model_dump()
+        
+        # Evaluate rules
+        errors = self.__class__.__pydantic_ruleset__.evaluate(model_dict)
+        if errors:
+            raise ValidationError.from_exception_data(
+                self.__class__.__name__,
+                [{'type': 'rule_validation', 'loc': (), 'msg': error} for error in errors]
+            )
 
     @_utils.deprecated_instance_property
     @classmethod
@@ -713,15 +737,51 @@ class BaseModel(metaclass=_model_construction.ModelMetaclass):
                 code='validate-by-alias-and-name-false',
             )
 
-        return cls.__pydantic_validator__.validate_python(
-            obj,
-            strict=strict,
-            extra=extra,
-            from_attributes=from_attributes,
-            context=context,
-            by_alias=by_alias,
-            by_name=by_name,
-        )
+        # Execute validation based on order
+        if cls.__pydantic_rules_execution_order__ == 'dynamic_first':
+            # For dynamic first, we need to convert to dict first
+            if not isinstance(obj, dict):
+                # Convert to dict first if needed
+                import json
+                try:
+                    obj_dict = json.loads(json.dumps(obj))
+                except:
+                    obj_dict = obj.__dict__ if hasattr(obj, '__dict__') else dict(obj)
+            else:
+                obj_dict = obj
+            
+            # Evaluate rules first
+            if cls.__pydantic_ruleset__ is not None:
+                errors = cls.__pydantic_ruleset__.evaluate(obj_dict)
+                if errors:
+                    raise ValidationError.from_exception_data(
+                        cls.__name__,
+                        [{'type': 'rule_validation', 'loc': (), 'msg': error} for error in errors]
+                    )
+            
+            # Then do static validation
+            return cls.__pydantic_validator__.validate_python(
+                obj,
+                strict=strict,
+                extra=extra,
+                from_attributes=from_attributes,
+                context=context,
+                by_alias=by_alias,
+                by_name=by_name,
+            )
+        else:
+            # Static first, then dynamic
+            instance = cls.__pydantic_validator__.validate_python(
+                obj,
+                strict=strict,
+                extra=extra,
+                from_attributes=from_attributes,
+                context=context,
+                by_alias=by_alias,
+                by_name=by_name,
+            )
+            instance._validate_rules()
+            return instance
 
     @classmethod
     def model_validate_json(
