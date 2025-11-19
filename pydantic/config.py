@@ -691,6 +691,28 @@ class ConfigDict(TypedDict, total=False):
     - `'strings'` will serialize infinity as string `"Infinity"` and NaN as string `"NaN"`.
     """
 
+    ser_null_strategy: Literal['null', 'skip', 'default'] | Callable[[str], Any]
+    """
+    The default null handling strategy for serialization. Defaults to `'null'`.
+
+    - `'null'` will serialize null values as `null`.
+    - `'skip'` will skip null values during serialization.
+    - `'default'` will use the value specified in `ser_null_default` for null values.
+    - Callable: A custom function that takes the field path as an argument and returns the value to use.
+    """
+
+    ser_null_default: Any
+    """
+    The default value to use when `ser_null_strategy='default'`. Defaults to `None`.
+    """
+
+    ser_null_granular_strategies: dict[str, Literal['null', 'skip', 'default'] | Callable[[str], Any]]
+    """
+    Granular null handling strategies per field path. This allows overriding the default
+    null handling strategy for specific fields. The keys are field paths in dot notation
+    (e.g., 'user.profile.email'), and the values are the same as `ser_null_strategy`.
+    """
+
     # whether to validate default values during validation, default False
     validate_default: bool
     """Whether to validate default values during validation. Defaults to `False`."""

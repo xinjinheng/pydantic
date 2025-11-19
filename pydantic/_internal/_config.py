@@ -69,6 +69,9 @@ class ConfigWrapper:
     ser_json_bytes: Literal['utf8', 'base64', 'hex']
     val_json_bytes: Literal['utf8', 'base64', 'hex']
     ser_json_inf_nan: Literal['null', 'constants', 'strings']
+    ser_null_strategy: Literal['null', 'skip', 'default'] | Callable[[str], Any]
+    ser_null_default: Any
+    ser_null_granular_strategies: dict[str, Literal['null', 'skip', 'default'] | Callable[[str], Any]]
     # whether to validate default values during validation, default False
     validate_default: bool
     validate_return: bool
@@ -214,6 +217,9 @@ class ConfigWrapper:
                     ('ser_json_bytes', config.get('ser_json_bytes')),
                     ('val_json_bytes', config.get('val_json_bytes')),
                     ('ser_json_inf_nan', config.get('ser_json_inf_nan')),
+                    ('ser_null_strategy', config.get('ser_null_strategy')),
+                    ('ser_null_default', config.get('ser_null_default')),
+                    ('ser_null_granular_strategies', config.get('ser_null_granular_strategies')),
                     ('from_attributes', config.get('from_attributes')),
                     ('loc_by_alias', config.get('loc_by_alias')),
                     ('revalidate_instances', config.get('revalidate_instances')),
@@ -295,6 +301,9 @@ config_defaults = ConfigDict(
     ser_json_bytes='utf8',
     val_json_bytes='utf8',
     ser_json_inf_nan='null',
+    ser_null_strategy='null',
+    ser_null_default=None,
+    ser_null_granular_strategies={},
     validate_default=False,
     validate_return=False,
     protected_namespaces=('model_validate', 'model_dump'),
