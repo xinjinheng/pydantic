@@ -197,6 +197,8 @@ class FieldInfo(_repr.Representation):
         'init_var',
         'kw_only',
         'metadata',
+        'serialization_null_strategy',
+        'serialization_null_default',
         '_attributes_set',
         '_qualifiers',
         '_complete',
@@ -237,6 +239,10 @@ class FieldInfo(_repr.Representation):
         self._attributes_set = {k: v for k, v in kwargs.items() if v is not _Unset and k not in self.metadata_lookup}
         kwargs = {k: _DefaultValues.get(k) if v is _Unset else v for k, v in kwargs.items()}  # type: ignore
         self.annotation = kwargs.get('annotation')
+        
+        # Serialization null strategy attributes
+        self.serialization_null_strategy = kwargs.pop('serialization_null_strategy', None)
+        self.serialization_null_default = kwargs.pop('serialization_null_default', None)
 
         # Note: in theory, the second `pop()` arguments are not required below, as defaults are already set from `_DefaultsValues`.
         default = kwargs.pop('default', PydanticUndefined)
@@ -1191,6 +1197,8 @@ def Field(  # noqa: C901
     pattern: str | re.Pattern[str] | None = _Unset,
     strict: bool | None = _Unset,
     coerce_numbers_to_str: bool | None = _Unset,
+    serialization_null_strategy: Literal['null', 'skip', 'default'] | None = _Unset,
+    serialization_null_default: Any = _Unset,
     gt: annotated_types.SupportsGt | None = _Unset,
     ge: annotated_types.SupportsGe | None = _Unset,
     lt: annotated_types.SupportsLt | None = _Unset,

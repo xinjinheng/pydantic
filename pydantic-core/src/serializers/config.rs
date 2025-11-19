@@ -24,6 +24,9 @@ pub(crate) struct SerializationConfig {
     pub temporal_mode: TemporalMode,
     pub bytes_mode: BytesMode,
     pub inf_nan_mode: InfNanMode,
+    pub null_mode: NullMode,
+    pub ser_null_default: bool,
+    pub ser_null_granular_strategies: bool,
 }
 
 impl SerializationConfig {
@@ -38,10 +41,20 @@ impl SerializationConfig {
         };
         let bytes_mode = BytesMode::from_config(config)?;
         let inf_nan_mode = InfNanMode::from_config(config)?;
+        let null_mode = NullMode::from_config(config)?;
+        let ser_null_default = config
+            .and_then(|cfg| cfg.get_as::<bool>(intern!(cfg.py(), "ser_null_default")).ok())
+            .unwrap_or(false);
+        let ser_null_granular_strategies = config
+            .and_then(|cfg| cfg.get_as::<bool>(intern!(cfg.py(), "ser_null_granular_strategies")).ok())
+            .unwrap_or(false);
         Ok(Self {
             temporal_mode,
             bytes_mode,
             inf_nan_mode,
+            null_mode,
+            ser_null_default,
+            ser_null_granular_strategies,
         })
     }
 
@@ -50,6 +63,7 @@ impl SerializationConfig {
         temporal_mode: &str,
         bytes_mode: &str,
         inf_nan_mode: &str,
+        null_mode: &str,
     ) -> PyResult<Self> {
         let resolved_temporal_mode = if temporal_mode != "iso8601" {
             TemporalMode::from_str(temporal_mode)?
@@ -60,6 +74,7 @@ impl SerializationConfig {
             temporal_mode: resolved_temporal_mode,
             bytes_mode: BytesMode::from_str(bytes_mode)?,
             inf_nan_mode: InfNanMode::from_str(inf_nan_mode)?,
+            null_mode: NullMode::from_str(null_mode)?,
         })
     }
 }
@@ -134,6 +149,14 @@ serialization_mode! {
     Null => "null",
     Constants => "constants",
     Strings => "strings",
+}
+
+serialization_mode! {
+    NullMode,
+    "ser_null_strategy",
+    Null => "null",
+    Skip => "skip",
+    Default => "default",
 }
 
 impl TimedeltaMode {}

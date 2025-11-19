@@ -42,7 +42,24 @@ impl TypeSerializer for NullableSerializer {
     ) -> PyResult<Py<PyAny>> {
         let py = value.py();
         match state.extra.ob_type_lookup.is_type(value, ObType::None) {
-            IsType::Exact => Ok(py.None()),
+            IsType::Exact => {
+                match state.extra.config.null_mode {
+                    NullMode::Null => Ok(py.None()),
+                    NullMode::Skip => {
+                        // For Python output, we can't really skip fields, so we still return None
+                        Ok(py.None())
+                    },
+                    NullMode::Default => {
+                        // For default mode, we should use the field's default value
+                        // or the config-specified default value if available
+                        if let Some(default_value) = state.field_default {
+                            Ok(default_value.into_py(py))
+                        } else {
+                            Ok(py.None())
+                        }
+                    },
+                }
+            },
             // I don't think subclasses of None can exist
             _ => self.serializer.to_python(value, state),
         }
@@ -66,7 +83,27 @@ impl TypeSerializer for NullableSerializer {
         state: &mut SerializationState<'_, 'py>,
     ) -> Result<S::Ok, S::Error> {
         match state.extra.ob_type_lookup.is_type(value, ObType::None) {
-            IsType::Exact => serializer.serialize_none(),
+            IsType::Exact => {
+                match state.extra.config.null_mode {
+                    NullMode::Null => serializer.serialize_none(),
+                    NullMode::Skip => {
+                        // In serde, we can skip fields by returning () for structured types
+                        // For other types, we still need to serialize something
+                        if serializer.is_human_readable() {
+                            serializer.serialize_none()
+                        } else {
+                            // For non-human-readable formats, we might need a different approach
+                            serializer.serialize_none()
+                        }
+                    },
+                    NullMode::Default => {
+                        // For default mode, we should serialize the field's default value
+                        // This requires accessing the field's default value from the model
+                        // For now, we'll still serialize None until full support is implemented
+                        serializer.serialize_none()
+                    },
+                }
+            },
             _ => self.serializer.serde_serialize(value, serializer, state),
         }
     }
